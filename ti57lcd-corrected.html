@@ -21,7 +21,8 @@ button:active{transform:translateY(2px);box-shadow:inset 0 1px 3px #0007}
 .o{background:linear-gradient(#39474a,#202d31)}
 .ft{display:flex;justify-content:space-between;font:bold 10px sans-serif;color:#526064;margin-top:9px;letter-spacing:.04em}
 pre{width:min(340px,100%);font:11px/1.4 monospace;white-space:pre-wrap;margin:12px 0 0}
-.file-manager{margin-top:4px}
+.file-manager{max-height:0;margin-top:0;overflow:hidden;opacity:0;visibility:hidden;transform:translateY(-8px);pointer-events:none;transition:max-height .45s ease,margin-top .45s ease,opacity .25s ease,transform .45s ease,visibility 0s linear .45s}
+.file-manager.open{max-height:270px;margin-top:4px;opacity:1;visibility:visible;transform:translateY(0);pointer-events:auto;transition:max-height .45s ease,margin-top .45s ease,opacity .25s ease,transform .45s ease,visibility 0s}
 .state-list{box-sizing:border-box;width:100%;height:132px;background:#e4e6dc;color:#1c2a2d;border:2px solid #53656a;border-radius:4px;font:12px monospace}
 .state-name{box-sizing:border-box;width:100%;height:30px;margin-top:5px;padding:4px;border:1px solid #53656a;border-radius:4px;font:13px sans-serif}
 .file-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 5px;margin-top:6px}
@@ -31,7 +32,7 @@ button:disabled{opacity:.42;cursor:not-allowed;transform:none}
 </style></head><body>
 <div class="calc"><div class="bez"><div class="lcd" id="lcd"><canvas class="display" id="display" width="640" height="128" role="img" aria-label="Display calcolatrice">Display calcolatrice</canvas></div></div>
 <div class="pad" id="pad"></div>
-<div class="file-manager" id="fileManager" hidden>
+<div class="file-manager" id="fileManager" aria-hidden="true">
 <select class="state-list" id="stateList" size="6" aria-label="Stati salvati"></select>
 <input class="state-name" id="stateName" type="text" maxlength="48" placeholder="Nome dello stato" aria-label="Nome dello stato" hidden>
 <div class="file-actions">
@@ -196,7 +197,7 @@ function press(k){
  if(off&&k!=='ON/C')return;
  if(k==='ON/C'){
   if(off){off=false;s2=sI=false;draw();return}
-  if(s2&&!off&&!lrn&&!run){s2=sI=false;openFileManager();return}
+  if(s2&&!run){s2=sI=false;toggleFileManager();return}
   if(lrn){s2=sI=false;code(KT[k][0]);draw()}else onc();return
  }
  if(k==='2nd'){s2=!s2;draw();return}
@@ -361,6 +362,9 @@ function closeFileManager(){
  fileMessage('');
  draw()
 }
+function toggleFileManager(){
+ if(fileMode)closeFileManager();else openFileManager()
+}
 function captureState(){
  return {version:1,prog:prog.map(q=>({...q})),mem:mem.slice(),nMem,t,x,ent:ent?{...ent}:null,st:st.map(q=>({...q})),pc,fix,sci,ang,pend:pend?{...pend}:null,ret:ret.slice(),err}
 }
@@ -420,9 +424,8 @@ function draw(){
  document.getElementById('lcd').className='lcd'+(err?' er':'');
  drawSegmentDisplay(document.getElementById('display'),off?'':disp(),indicators);
  document.getElementById('prg').textContent='Passi '+prog.length+'/'+maxSteps+' · Memorie '+nMem+'\n'+prog.map((q,i)=>String(i).padStart(2,'0')+':'+cs(q.c)+(q.op!==undefined&&q.op!==null?' '+cs(q.op):'')+(q.a!==undefined?' '+q.a:'')+(pc===i?'◀':'')).join('  ');
- document.getElementById('pad').hidden=fileMode;
- document.getElementById('fileManager').hidden=!fileMode;
- document.getElementById('prg').hidden=fileMode;
+ document.getElementById('fileManager').classList.toggle('open',fileMode);
+ document.getElementById('fileManager').setAttribute('aria-hidden',String(!fileMode));
  save()}
 
 try{const d=JSON.parse(localStorage.getItem('ti57')||'null');
