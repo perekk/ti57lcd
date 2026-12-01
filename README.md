@@ -5,22 +5,21 @@ CSS e JavaScript senza dipendenze o procedura di build.
 
 ## Demo online
 
-Prova l'emulatore direttamente su [GitHub Pages](https://perekk.github.io/ti57lcd/ti57lcd-corrected.html).
+Prova l'emulatore direttamente su [live demo](https://perekk.github.io/ti57lcd/ti57_lcd.html).
 
 ## Avvio
 
-Apri `ti57lcd-corrected.html` direttamente nel browser oppure avvia un server
+Apri `ti57_lcd.html` direttamente nel browser oppure avvia un server
 locale dalla cartella del repository:
 
 ```sh
 python3 -m http.server 8000
 ```
 
-Visita quindi <http://localhost:8000/ti57lcd-corrected.html>.
+Visita quindi <http://localhost:8000/ti57_lcd.html>.
 
-`ti57lcd.html` è il file originale. `ti57lcd-corrected.html` è la copia di test
-aggiornata con le correzioni e le funzioni descritte qui; mantenerla separata
-evita di sostituire l'originale senza una richiesta esplicita.
+`ti57_lcd_old.html` è il file originale. `ti57_lcd.html` è la versione
+aggiornata con le correzioni e le funzioni descritte qui.
 
 ## Tastiera e programmazione
 
