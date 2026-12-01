@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TI-57 LCD</title>
+<style>
+:root{--bg:#dfe3e8;--fg:#222;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1f2a36;--fg:#eee}}
+:root[data-theme="dark"]{--bg:#1f2a36;--fg:#eee}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px;user-select:none}
+.calc{width:min(340px,100%);background:linear-gradient(#cfd2d6,#8d9195);border-radius:12px;padding:14px;box-shadow:0 8px 20px #0008;border-bottom:5px solid #555}
+.bez{background:#333;padding:8px;border-radius:6px;margin-bottom:14px}
+.lcd{background:#a9b99a;color:#1b1f18;border-radius:3px;box-shadow:inset 0 0 8px #0006;padding:2px 8px;height:58px;overflow:hidden}
+.ind{font:10px/14px monospace;height:14px;white-space:pre}
+.num{font:bold 30px/40px "Courier New",monospace;text-align:right;white-space:pre}
+.er .num{animation:bl 1s steps(1) infinite}@keyframes bl{50%{opacity:0}}
+.pad{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.k{display:flex;flex-direction:column}
+.k i{font:normal 9px sans-serif;color:#1d3a4a;text-align:center;height:11px;white-space:nowrap}
+button{height:34px;border:0;border-radius:4px;font:bold 13px sans-serif;cursor:pointer;color:#fff;box-shadow:0 3px 0 #0006}
+button:active{transform:translateY(2px);box-shadow:none}
+.c1{background:#555}.c2{background:#4d6a8a}.c3{background:#5a8f8a}.n{background:#eee;color:#111}.o{background:#333}
+.ft{display:flex;justify-content:space-between;font:bold 11px sans-serif;color:#222;margin-top:10px}
+pre{width:min(340px,100%);font:11px/1.4 monospace;white-space:pre-wrap;margin:12px 0 0}
+</style></head><body>
+<div class="calc"><div class="bez"><div class="lcd" id="lcd"><div class="ind" id="ind"></div><div class="num" id="num">0</div></div></div>
+<div class="pad" id="pad"></div>
+<div class="ft"><span>TI-57 LCD</span><span>Programmable</span></div></div>
+<pre id="prg"></pre>
+<script>
+const ROWS=[
+"2nd|2nd||c1 INV|INV||c1 R/S|R/S||c1 OFF|OFF||c1 ON/C|ON/C||c1",
+"RST|RST|x=t|c2 GTO|GTO|x≥t|c2 LBL|LBL|SBR|c2 BST|BST|Dsz|c2 SST|SST|Del|c2",
+"log|log|10ˣ|c1 lnx|lnx|eˣ|c1 1/x|1/x||c1 x2|x²||c1 sqrt|√x||c1",
+"DRG|DRG|DRG▸|c1 sin|sin|P↔R|c1 cos|cos|D.MS|c1 tan|tan|π|c1 yx|yˣ|x!|c1",
+"xt|x↔t|C.t|c1 EE|EE|Fix|c1 (|(|Intg|c1 )|)|Frac|c1 /|÷|∣x∣|c1",
+"STO|STO|Part|c3 7|7||n 8|8||n 9|9||n *|×||o",
+"RCL|RCL|CM|c3 4|4||n 5|5||n 6|6||n -|−||o",
+"EXC|EXC|CP|c3 1|1||n 2|2||n 3|3||n +|+||o",
+"LRN|LRN|Pause|c3 0|0||n .|·||n +/-|+/−||n =|=||o"];
+// tasto -> [codice, codice con 2nd]  (keycode reali dal Quick Reference Guide)
+const KT={RST:[21,26],GTO:[22,27],LBL:[23,28],BST:['BST',29],SST:['SST','DEL'],log:[31],lnx:[32],'1/x':[33],x2:[34],sqrt:[35],
+DRG:[41,46],sin:[42,47],cos:[43,48],tan:[44,49],yx:[45,40],xt:[51,56],EE:[52,57],'(':[53,58],')':[54,59],'/':[55,50],
+STO:[61,'PART'],RCL:[71,76],EXC:[81,'CP'],LRN:['LRN',96],'.':[93],'+/-':[94],'+':[85],'-':[75],'*':[65],'=':[95],'R/S':[13]};
+for(let i=0;i<10;i++)KT[i]=[i];
+const INVOK=[26,27,28,29,31,32,41,42,43,44,45,46,47,48,52,57];
+const ARG=[22,23,28,57,61,71,81,'PART'],OPS=[45,-45,55,65,75,85];
+let x=0,ent=null,t=0,st=[],mem=Array(7).fill(0),nMem=0,maxSteps=56,prog=[],pc=0,fix=-1,sci=false,ang=0;
+let err=false,off=false,lrn=false,s2=false,sI=false,pend=null,ret=[],run=false,timer=0,inProg=false,pauseMs=0;
+
+const BIN={85:(a,b)=>a+b,75:(a,b)=>a-b,65:(a,b)=>a*b,55:(a,b)=>a/b,45:(a,b)=>Math.pow(a,b),'-45':(a,b)=>Math.pow(a,1/b)};
+const PR={85:1,75:1,65:2,55:2,45:3,'-45':3};
+const toR=v=>ang===0?v*Math.PI/180:ang===2?v*Math.PI/200:v;
+const frR=v=>ang===0?v*180/Math.PI:ang===2?v*200/Math.PI:v;
+const zer=v=>Math.abs(v)<1e-12?0:v;
+const r10=v=>Number(v.toPrecision(10));
+const conv=(v,a,b)=>{const d=[v,v*180/Math.PI,v*0.9][a];return [d,d*Math.PI/180,d/0.9][b]};
+const F={31:Math.log10,'-31':v=>Math.pow(10,v),32:Math.log,'-32':Math.exp,33:v=>1/v,34:v=>v*v,35:Math.sqrt,
+42:v=>zer(Math.sin(toR(v))),43:v=>zer(Math.cos(toR(v))),44:v=>{const c=Math.cos(toR(v));return Math.abs(c)<1e-12?NaN:Math.sin(toR(v))/c},
+'-42':v=>frR(Math.asin(v)),'-43':v=>frR(Math.acos(v)),'-44':v=>frR(Math.atan(v)),
+40:v=>{if(v<0||v%1||v>69)return NaN;let r=1;for(let i=2;i<=v;i++)r*=i;return r},
+49:()=>Math.PI,50:Math.abs,58:Math.trunc,59:v=>v-Math.trunc(v),
+48:v=>{const s=Math.sign(v),a=Math.abs(v),d=Math.trunc(a),f=r10((a-d)*100),m=Math.trunc(f);return s*(d+m/60+(f-m)*100/3600)},
+'-48':v=>{const s=Math.sign(v),a=Math.abs(v),d=Math.trunc(a),f=r10((a-d)*60),m=Math.trunc(f);return s*(d+m/100+(f-m)*60/10000)}};
+
+function fail(){err=true;run=false;clearTimeout(timer);lrn=false;pend=null;draw()}
+function chk(v){if(!isFinite(v)){fail();return 0}const a=Math.abs(v);if(a>=1e100){fail();return 0}if(a!==0&&a<1e-99)return 0;return Number(v.toPrecision(11))}
+function val(){if(!ent)return x;let s=ent.m;if(s===''||s==='-'||s==='.')s+='0';return Number(s+'e'+((parseInt(ent.e)||0)*(ent.n?-1:1)))}
+function commit(){x=val();ent=null;return x}
+function set(v){x=chk(v);ent=null}
+function dig(d){if(!ent)ent={m:'',h:false,e:'',n:false};
+ if(ent.h){if(ent.e.length<2)ent.e+=d;return}
+ if(ent.m.replace(/[-.]/g,'').length>=8)return;
+ if(ent.m==='0'||ent.m==='-0')ent.m=ent.m.slice(0,-1);ent.m+=d}
+function dot(){if(!ent)ent={m:'',h:false,e:'',n:false};if(ent.h||ent.m.includes('.'))return;
+ if(ent.m===''||ent.m==='-')ent.m+='0';ent.m+='.'}
+function chs(){if(ent){if(ent.h)ent.n=!ent.n;else ent.m=ent.m[0]==='-'?ent.m.slice(1):'-'+ent.m}else set(-x)}
+function ee(){if(ent){ent.h=true}else sci=true}
+function binop(c){let v=commit();
+ while(st.length&&!st[st.length-1].p&&PR[st[st.length-1].o]>=PR[c]){const s=st.pop();v=chk(BIN[s.o](s.v,v));if(err)return}
+ st.push({v,o:c});if(st.filter(s=>!s.p).length>4)fail();x=v}
+function eq(){let v=commit();while(st.length){const s=st.pop();if(!s.p){v=chk(BIN[s.o](s.v,v));if(err)return}}set(v)}
+function cls(){if(!st.some(s=>s.p))return;let v=commit();
+ while(st.length){const s=st.pop();if(s.p){x=v;return}v=chk(BIN[s.o](s.v,v));if(err)return}}
+function jump(n){for(let i=0;i<prog.length;i++){const q=prog[i];if(q.c===23&&q.a===n){pc=i+1;return}}fail()}
+function skip(){if(pc<prog.length)pc++}
+
+function cond(b){if(inProg&&!b)skip()}
+function dsz(inv){let m=mem[0];if(Math.abs(m)>=1)m-=Math.sign(m);else m=0;mem[0]=m;cond(inv?m===0:m!==0)}
+
+function exec(c,a,op){
+ if(ARG.includes(c)&&a===undefined){pend={c,op:null};return}
+ if(typeof c==='number'&&c>=0&&c<=9){dig(c);return}
+ if(F[c]){const v=commit();set(F[c](v));return}
+ switch(c){
+ case 93:dot();break; case 94:chs();break; case 52:ee();break; case -52:sci=false;break;
+ case 57:fix=a>=8?-1:a;break; case -57:fix=-1;break;
+ case 85:case 75:case 65:case 55:case 45:case -45:binop(c);break;
+ case 95:eq();break;
+ case 53:st.push({p:1});if(st.filter(s=>s.p).length>15)fail();ent=null;x=0;break;
+ case 54:cls();break;
+ case 41:ang=(ang+1)%3;break; case -41:ang=(ang+2)%3;break;
+ case 46:case -46:{const v=commit(),n=(ang+(c>0?1:2))%3;set(conv(v,ang,n));ang=n;break}
+ case 47:{const th=commit(),r=t;set(zer(r*Math.sin(toR(th))));t=chk(zer(r*Math.cos(toR(th))));break}
+ case -47:{const y=commit(),xx=t;set(frR(Math.atan2(y,xx)));t=chk(Math.hypot(xx,y));break}
+ case 51:{const v=commit();set(t);t=v;break}
+ case 56:t=0;break; case 76:mem.fill(0);break;
+ case 61:if(a>=nMem){fail();return}if(op)mem[a]=chk(BIN[op](mem[a],val()));else mem[a]=commit();break;
+ case 71:if(a>=nMem){fail();return}set(mem[a]);break;
+ case 81:{if(a>=nMem){fail();return}const v=commit();set(mem[a]);mem[a]=v;break}
+ case 'PART':if(a<1||a>7){fail();return}nMem=a;maxSteps=56-8*a;if(prog.length>maxSteps)prog.length=maxSteps;pc=Math.min(pc,prog.length);break;
+ case 21:pc=0;ret=[];break;
+ case 22:jump(a);break; case 23:break;
+ case 28:if(inProg){if(ret.length>=2){fail();return}ret.push(pc)}jump(a);break;
+ case -28:if(ret.length)pc=ret.pop();else if(inProg)run=false;break;
+ case 13:if(inProg)run=false;else startRun();break;
+ case 96:if(inProg)pauseMs=1000;break;
+ case 26:cond(r10(val())===r10(t));break; case -26:cond(r10(val())!==r10(t));break;
+ case 27:cond(r10(val())>=r10(t));break; case -27:cond(r10(val())<r10(t));break;
+ case 29:dsz(0);break; case -29:dsz(1);break;
+ }
+}
+function step(){
+ if(pc>=prog.length){pc=0;run=false;return}
+ const q=prog[pc++];inProg=true;exec(q.c,q.a,q.op);inProg=false
+}
+
+function startRun(){if(run)return;run=true;tick()}
+function tick(){if(!run)return;let n=0,d=8;
+ while(run&&n++<40){step();if(pauseMs){d=pauseMs;pauseMs=0;break}}
+ draw();if(run)timer=setTimeout(tick,d)}
+function stop(){run=false;clearTimeout(timer);draw()}
+
+function ins(q){if(prog.length>=maxSteps){fail();return false}prog.splice(pc,0,q);pc++;return true}
+function lrnKey(c){
+ if(c==='LRN'){lrn=false;pend=null;return}
+ if(c==='BST'){if(pc>0)pc--;return}
+ if(c==='SST'){if(pc<prog.length)pc++;return}
+ if(c==='DEL'){if(pc>0){prog.splice(pc-1,1);pc--}return}
+ if(c==='CP'){prog=[];pc=0;pend=null;return}
+ if(typeof c!=='number')return;
+ if(pend){const p=pend;pend=null;ins({c:p.c,a:c,op:p.op});return}
+ if(ARG.includes(c)){pend={c,op:null};return}
+ ins({c,a:undefined,op:undefined})
+}
+
+function special(c){
+ if(c==='LRN'){if(maxSteps<=0)fail();else{lrn=true;pc=0;pend=null}}
+ else if(c==='BST'){if(pc>0)pc--}
+ else if(c==='SST'){if(pc<prog.length)step()}
+ else if(c==='PART')pend={c:'PART',op:null}
+}
+function pendKey(c){
+ const p=pend;
+ if(typeof c==='number'&&c>=0&&c<=9){pend=null;if(lrn)ins({c:p.c,a:c,op:p.op});else exec(p.c,c,p.op);return true}
+ if(p.c===61&&p.op==null&&OPS.includes(c)){p.op=c;return true}
+ pend=null;return false
+}
+function code(c){
+ if(pend&&pendKey(c))return;
+ if(lrn){lrnKey(c);return}
+ if(typeof c==='string'){special(c);return}
+ exec(c)
+}
+
+function onc(){off=false;if(run)return;s2=sI=false;pend=null;sci=false;
+ if(err){err=false;x=0;st=[];ent=null}
+ else if(!lrn){if(ent){ent=null;x=0}else{x=0;st=[]}}
+ draw()}
+function press(k){
+ if(off&&k!=='ON/C')return;
+ if(k==='ON/C'){onc();return}
+ if(k==='2nd'){s2=!s2;draw();return}
+ if(k==='INV'){sI=!sI;draw();return}
+ if(k==='OFF'){off=true;stop();return}
+ if(err)return;
+ if(run){if(k==='R/S')stop();return}
+ const e=KT[k];let c=e[0];if(s2&&e[1]!==undefined)c=e[1];
+ if(sI&&INVOK.includes(c))c=-c;
+ s2=sI=false;code(c);draw()}
+
+function sciS(v){let e=Math.floor(Math.log10(Math.abs(v)));let m=Number((v/Math.pow(10,e)).toPrecision(8));
+ if(Math.abs(m)>=10){m/=10;e++}
+ let s=m.toFixed(7);if(s.includes('.'))s=s.replace(/\.?0+$/,'');
+ return s+' '+(e<0?'-':'')+String(Math.abs(e)).padStart(2,'0')}
+function fmt(v){const a=Math.abs(v);
+ if(v===0)return fix>=0?(0).toFixed(fix):'0';
+ if(sci||a>=1e8||a<1e-7)return sciS(v);
+ if(fix>=0)return v.toFixed(fix);
+ const r=Number(v.toPrecision(8));const d=Math.max(0,7-Math.floor(Math.log10(Math.abs(r))));
+ let s=r.toFixed(Math.min(d,20));if(s.includes('.'))s=s.replace(/\.?0+$/,'');return s}
+const cs=c=>(c<0?'-':'')+String(Math.abs(c)).padStart(2,'0');
+function disp(){
+ if(err)return 'Error';
+ if(lrn){const q=prog[pc];return String(pc).padStart(2,'0')+' '+(q?cs(q.c):'  ')+(q&&q.a!==undefined?' '+q.a:'')}
+ if(ent){let s=ent.m===''?'0':ent.m==='-'?'-0':ent.m;if(ent.h)s+=' '+(ent.n?'-':'')+ent.e.padStart(2,'0');return s}
+ return fmt(x)
+}
+
+function save(){try{localStorage.setItem('ti57',JSON.stringify({prog,mem,nMem,t}))}catch(e){}}
+function draw(){
+ document.getElementById('num').textContent=off?'':disp();
+ document.getElementById('lcd').className='lcd'+(err?' er':'');
+ document.getElementById('ind').textContent=off?'':[s2?'2nd':'',sI?'INV':'',['DEG','RAD','GRAD'][ang],lrn?'LRN':'',run?'RUN':''].filter(Boolean).join(' ');
+ document.getElementById('prg').textContent='Passi '+prog.length+'/'+maxSteps+' · Memorie '+nMem+'\n'+prog.map((q,i)=>String(i).padStart(2,'0')+':'+cs(q.c)+(q.a!==undefined?' '+q.a:'')+(pc===i?'◀':'')).join('  ');
+ save()}
+
+try{const d=JSON.parse(localStorage.getItem('ti57')||'null');
+ if(d&&Array.isArray(d.prog)&&Array.isArray(d.mem)&&d.nMem>=0&&d.nMem<=7){prog=d.prog.map(q=>typeof q==='number'?({c:q}):q);mem=d.mem;nMem=d.nMem;t=+d.t||0;maxSteps=56-8*nMem;if(prog.length>maxSteps)prog.length=maxSteps}}catch(e){}
+const pad=document.getElementById('pad');
+ROWS.forEach(r=>r.split(' ').forEach(s=>{const[id,lb,top,cl]=s.split('|');
+ const d=document.createElement('div');d.className='k';
+ d.innerHTML='<i>'+top+'</i>';const b=document.createElement('button');b.className=cl;b.textContent=lb;b.onclick=()=>press(id);d.appendChild(b);pad.appendChild(d)}));
+const KM={'+':'+','-':'-','*':'*','/':'/',Enter:'=','=':'=','.':'.',',':'.','(':'(',')':')',Escape:'ON/C',c:'ON/C',r:'R/S'};
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey)return;const k=/^[0-9]$/.test(e.key)?e.key:KM[e.key];if(k){press(k);e.preventDefault()}});
+draw();
+</script></body></html>
