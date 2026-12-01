@@ -3,6 +3,10 @@
 Emulatore della calcolatrice programmabile **TI-57 LCD**, realizzato con HTML,
 CSS e JavaScript senza dipendenze o procedura di build.
 
+## Demo online
+
+Prova l'emulatore direttamente su [GitHub Pages](https://perekk.github.io/ti57lcd/ti57lcd-corrected.html).
+
 ## Avvio
 
 Apri `ti57lcd-corrected.html` direttamente nel browser oppure avvia un server
