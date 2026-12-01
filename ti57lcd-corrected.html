@@ -25,7 +25,7 @@ pre{width:min(340px,100%);font:11px/1.4 monospace;white-space:pre-wrap;margin:12
 .file-manager.open{max-height:270px;margin-top:4px;opacity:1;visibility:visible;transform:translateY(0);pointer-events:auto;transition:max-height .45s ease,margin-top .45s ease,opacity .25s ease,transform .45s ease,visibility 0s}
 .state-list{box-sizing:border-box;width:100%;height:132px;background:#e4e6dc;color:#1c2a2d;border:2px solid #53656a;border-radius:4px;font:12px monospace}
 .state-name{box-sizing:border-box;width:100%;height:30px;margin-top:5px;padding:4px;border:1px solid #53656a;border-radius:4px;font:13px sans-serif}
-.file-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 5px;margin-top:6px}
+.file-actions{display:grid;grid-template-columns:repeat(5,1fr);gap:4px 5px;margin-top:6px}
 .file-actions button{height:33px}
 button:disabled{opacity:.42;cursor:not-allowed;transform:none}
 .file-message{min-height:14px;margin-top:5px;color:#364348;font:11px/1.3 sans-serif}
@@ -38,6 +38,7 @@ button:disabled{opacity:.42;cursor:not-allowed;transform:none}
 <div class="file-actions">
 <button class="c2" id="loadState" type="button" disabled>LOAD</button>
 <button class="c3" id="saveState" type="button">SAVE</button>
+<button class="c2" id="shareState" type="button" disabled>SHARE</button>
 <button class="o" id="deleteState" type="button" disabled>DEL</button>
 <button class="c1" id="closeFiles" type="button">CLOSE</button>
 </div>
@@ -346,6 +347,7 @@ function renderFileStates(selectedName=''){
 function updateFileButtons(){
  const selected=document.getElementById('stateList').selectedIndex>=0;
  document.getElementById('loadState').disabled=!selected;
+ document.getElementById('shareState').disabled=!selected;
  document.getElementById('deleteState').disabled=!selected
 }
 function openFileManager(){
@@ -366,7 +368,7 @@ function toggleFileManager(){
  if(fileMode)closeFileManager();else openFileManager()
 }
 function captureState(){
- return {version:1,prog:prog.map(q=>({...q})),mem:mem.slice(),nMem,t,x,ent:ent?{...ent}:null,st:st.map(q=>({...q})),pc,fix,sci,ang,pend:pend?{...pend}:null,ret:ret.slice(),err}
+ return {version:1,prog:prog.map(q=>({...q})),mem:mem.slice(),nMem,t,x,ent:ent?{...ent}:null,st:st.map(q=>({...q})),pc,fix,sci,ang,pend:pend?{...pend}:null,ret:ret.slice(),err,lrn}
 }
 function validState(s){
  return !!s&&s.version===1&&Array.isArray(s.prog)&&Array.isArray(s.mem)&&s.mem.length===7&&s.mem.every(Number.isFinite)&&
@@ -374,7 +376,7 @@ function validState(s){
   s.prog.every(q=>q&&Number.isFinite(q.c)&&(q.a===undefined||(Number.isInteger(q.a)&&q.a>=0&&q.a<=9))&&(q.op===undefined||q.op===null||OPS.includes(q.op)))&&
   Number.isFinite(s.t)&&Number.isFinite(s.x)&&Number.isInteger(s.pc)&&s.pc>=0&&s.pc<=s.prog.length&&
   Number.isInteger(s.ang)&&s.ang>=0&&s.ang<=2&&Number.isInteger(s.fix)&&s.fix>=-1&&s.fix<=7&&
-  typeof s.sci==='boolean'&&typeof s.err==='boolean'&&
+  typeof s.sci==='boolean'&&typeof s.err==='boolean'&&(s.lrn===undefined||typeof s.lrn==='boolean')&&
   (s.ent===null||(s.ent&&typeof s.ent.m==='string'&&typeof s.ent.h==='boolean'&&typeof s.ent.e==='string'&&typeof s.ent.n==='boolean'))&&
   (s.pend===null||(s.pend&&(Number.isFinite(s.pend.c)||s.pend.c==='PART')&&(s.pend.op===undefined||s.pend.op===null||OPS.includes(s.pend.op))))&&
   Array.isArray(s.st)&&s.st.every(q=>q&&typeof q==='object'&&(q.p===1||(Number.isFinite(q.v)&&Number.isFinite(q.o)&&BIN[q.o])))&&
@@ -384,11 +386,15 @@ function loadNamedState(){
  const name=document.getElementById('stateList').value,states=readFileStates();
  if(!name||!states)return;
  const saved=states.find(s=>s.name===name)?.state;
- if(!validState(saved)){fileMessage('Lo stato selezionato non è valido o non è compatibile.');return}
+ if(!restoreState(saved)){fileMessage('Lo stato selezionato non è valido o non è compatibile.');return}
+ fileMode=false;draw()
+}
+function restoreState(saved){
+ if(!validState(saved))return false;
  prog=saved.prog.map(q=>({...q}));mem=saved.mem.slice();nMem=saved.nMem;maxSteps=partitionSteps(nMem);t=saved.t;x=saved.x;
  ent=saved.ent?{...saved.ent}:null;st=saved.st.map(q=>({...q}));pc=saved.pc;fix=saved.fix;sci=saved.sci;ang=saved.ang;
- pend=saved.pend?{...saved.pend}:null;ret=saved.ret.slice();err=saved.err;off=false;lrn=false;run=false;inProg=false;pauseMs=0;s2=sI=false;
- fileMode=false;draw()
+ pend=saved.pend?{...saved.pend}:null;ret=saved.ret.slice();err=saved.err;off=false;lrn=saved.lrn===true;run=false;inProg=false;pauseMs=0;s2=sI=false;
+ return true
 }
 function saveNamedState(){
  const input=document.getElementById('stateName');
@@ -415,6 +421,39 @@ function deleteNamedState(){
  catch(e){fileMessage('Impossibile cancellare lo stato: '+e.message);return}
  renderFileStates();fileMessage('Stato cancellato.')
 }
+function encodeSharedState(saved){
+ const bytes=new TextEncoder().encode(JSON.stringify(saved));
+ let binary='';
+ for(const byte of bytes)binary+=String.fromCharCode(byte);
+ return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
+}
+function decodeSharedState(encoded){
+ if(!encoded||encoded.length>65536||!/^[A-Za-z0-9_-]+$/.test(encoded))throw new Error('Parametro state non valido');
+ const base64=encoded.replace(/-/g,'+').replace(/_/g,'/'),padded=base64+'='.repeat((4-base64.length%4)%4);
+ const bytes=Uint8Array.from(atob(padded),char=>char.charCodeAt(0));
+ return JSON.parse(new TextDecoder().decode(bytes))
+}
+async function shareNamedState(){
+ const name=document.getElementById('stateList').value,states=readFileStates();
+ if(!name||!states)return;
+ const saved=states.find(s=>s.name===name)?.state;
+ if(!validState(saved)){fileMessage('Lo stato selezionato non è valido o non è compatibile.');return}
+ try{
+  const clipboard=window.navigator?.clipboard;
+  if(!clipboard?.writeText)throw new Error('Clipboard non disponibile in questo contesto');
+  const url=new URL(window.location.href);
+  url.searchParams.set('state',encodeSharedState(saved));
+  await clipboard.writeText(url.toString());
+  fileMessage('Link copiato negli appunti.')
+ }catch(e){fileMessage('Impossibile copiare il link: '+e.message)}
+}
+function loadSharedStateFromUrl(){
+ const encoded=new URL(window.location.href).searchParams.get('state');
+ if(!encoded)return;
+ try{
+  if(!restoreState(decodeSharedState(encoded)))throw new Error('Dati dello stato non validi o non compatibili');
+ }catch(e){window.alert('Impossibile caricare lo stato condiviso: '+e.message)}
+}
 function draw(){
  const indicators=off?[]:[
   {text:'2ND',active:s2},{text:'INV',active:sI},
@@ -430,6 +469,7 @@ function draw(){
 
 try{const d=JSON.parse(localStorage.getItem('ti57')||'null');
  if(d&&Array.isArray(d.prog)&&Array.isArray(d.mem)&&d.nMem>=0&&d.nMem<=7){prog=d.prog.map(q=>typeof q==='number'?({c:q}):q);mem=d.mem.slice(0,7);while(mem.length<7)mem.push(0);nMem=d.nMem;t=+d.t||0;maxSteps=partitionSteps(nMem);if(prog.length>maxSteps)prog.length=maxSteps}}catch(e){}
+loadSharedStateFromUrl();
 const pad=document.getElementById('pad');
 ROWS.forEach(r=>r.split(' ').forEach(s=>{const[id,lb,top,cl]=s.split('|');
  const d=document.createElement('div');d.className='k';
@@ -439,6 +479,7 @@ addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.target?.isContentEdita
 document.getElementById('stateList').addEventListener('change',()=>{updateFileButtons();fileMessage('')});
 document.getElementById('loadState').addEventListener('click',loadNamedState);
 document.getElementById('saveState').addEventListener('click',saveNamedState);
+document.getElementById('shareState').addEventListener('click',shareNamedState);
 document.getElementById('deleteState').addEventListener('click',deleteNamedState);
 document.getElementById('closeFiles').addEventListener('click',closeFileManager);
 document.getElementById('stateName').addEventListener('keydown',e=>{

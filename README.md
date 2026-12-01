@@ -34,14 +34,19 @@ evita di sostituire l'originale senza una richiesta esplicita.
 ## Gestione degli stati
 
 Premi `2nd`, poi `ON/C` (etichetta `FILES`) per aprire il gestore. `SAVE`
-richiede un nome; `LOAD` ripristina lo stato selezionato e `DEL` lo elimina
-dopo conferma. `CLOSE` torna alla calcolatrice.
+richiede un nome; `LOAD` ripristina lo stato selezionato, `SHARE` copia un link
+allo stato selezionato e `DEL` lo elimina dopo conferma. `CLOSE` torna alla
+calcolatrice.
 
 Uno stato nominato include programma, registri, display e stato di calcolo,
 formato numerico e modalità angolare. Gli stati sono salvati nel `localStorage`
 del browser: non vengono esportati automaticamente e non sono condivisi tra
 browser o dispositivi. L'autosalvataggio della calcolatrice è separato e
 mantiene la compatibilità con i dati preesistenti.
+
+Il link condiviso contiene lo stato in Base64 URL-safe nel parametro `state`.
+Aprendo il link, l'emulatore ripristina quel contenuto; lo stato condiviso
+prevale sui dati salvati localmente nel browser.
 
 ## Riferimento
 
