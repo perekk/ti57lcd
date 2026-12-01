@@ -47,6 +47,53 @@ del browser: non vengono esportati automaticamente e non sono condivisi tra
 browser o dispositivi. L'autosalvataggio della calcolatrice è separato e
 mantiene la compatibilità con i dati preesistenti.
 
+La lista degli stati include il programma predefinito **Fattori primi**: inserisci
+un numero intero positivo, premi `R/S` e il programma mostra ogni fattore primo
+tramite una pausa.
+
+Il programma usa due memorie: `0` contiene il numero ancora da fattorizzare,
+`1` il divisore candidato. `T` viene azzerato all'avvio; `X=t` salta il passo
+successivo quando i valori sono diversi.
+
+```text
+00  LBL 0       Inizializza il numero e il divisore
+01  STO 0
+02  C.t
+03  2
+04  STO 1
+05  LBL 1       Ripeti la ricerca
+06  RCL 0       Se il residuo è 1, termina
+07  -
+08  1
+09  =
+10  X=t
+11  GTO 2
+12  RCL 0       Calcola il resto residuo / divisore
+13  /
+14  RCL 1
+15  =
+16  Frac
+17  X=t         Se il resto è zero, mostra il fattore
+18  GTO 4
+19  RCL 1       Altrimenti incrementa il divisore
+20  +
+21  1
+22  =
+23  STO 1
+24  GTO 1
+25  LBL 4       Fattore trovato: mostrala e riduci il residuo
+26  RCL 1
+27  Pause
+28  RCL 0
+29  /
+30  RCL 1
+31  =
+32  STO 0
+33  GTO 1
+34  LBL 2       Fine
+35  R/S
+```
+
 Il link condiviso contiene lo stato in Base64 URL-safe nel parametro `state`.
 Aprendo il link, l'emulatore ripristina quel contenuto; lo stato condiviso
 prevale sui dati salvati localmente nel browser.

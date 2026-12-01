@@ -337,6 +337,28 @@ function readFileStates(){
   return states
  }catch(e){fileMessage('Impossibile leggere gli stati: '+e.message);return null}
 }
+function ensurePrimeFactorState(){
+ const states=readFileStates();
+ if(!states)return;
+ const prog=[
+  {c:23,a:0},{c:61,a:0},{c:56},{c:2},{c:61,a:1},
+  {c:23,a:1},{c:71,a:0},{c:75},{c:1},{c:95},{c:26},{c:22,a:2},
+  {c:71,a:0},{c:55},{c:71,a:1},{c:95},{c:59},{c:26},{c:22,a:4},
+  {c:71,a:1},{c:85},{c:1},{c:95},{c:61,a:1},{c:22,a:1},
+  {c:23,a:4},{c:71,a:1},{c:96},{c:71,a:0},{c:55},{c:71,a:1},{c:95},{c:61,a:0},{c:22,a:1},
+  {c:23,a:2},{c:13}
+ ];
+ const record={name:'Fattori primi',state:{
+  version:1,prog,mem:[0,2,0,0,0,0,0],nMem:2,t:0,x:0,
+  ent:null,st:[],pc:0,fix:-1,sci:false,ang:0,pend:null,ret:[],err:false,lrn:false
+ }};
+ if(!validState(record.state))return;
+ const index=states.findIndex(s=>s.name===record.name);
+ if(index>=0&&JSON.stringify(states[index].state.prog)===JSON.stringify(prog))return;
+ if(index>=0)states[index]=record;else states.push(record);
+ try{localStorage.setItem('ti57-states',JSON.stringify(states))}
+ catch(e){fileMessage('Impossibile aggiornare lo stato predefinito: '+e.message)}
+}
 function renderFileStates(selectedName=''){
  const list=document.getElementById('stateList'),states=readFileStates();
  list.replaceChildren();
@@ -470,6 +492,7 @@ function draw(){
 
 try{const d=JSON.parse(localStorage.getItem('ti57')||'null');
  if(d&&Array.isArray(d.prog)&&Array.isArray(d.mem)&&d.nMem>=0&&d.nMem<=7){prog=d.prog.map(q=>typeof q==='number'?({c:q}):q);mem=d.mem.slice(0,7);while(mem.length<7)mem.push(0);nMem=d.nMem;t=+d.t||0;maxSteps=partitionSteps(nMem);if(prog.length>maxSteps)prog.length=maxSteps}}catch(e){}
+ensurePrimeFactorState();
 loadSharedStateFromUrl();
 const pad=document.getElementById('pad');
 ROWS.forEach(r=>r.split(' ').forEach(s=>{const[id,lb,top,cl]=s.split('|');
